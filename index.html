@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>授業プリント 生徒用空欄版ジェネレーター</title>
+
+  <!-- Preview -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.21/mammoth.browser.min.js"></script>
+
+  <!-- DOCX edit / export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --line: #d8dfeb;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --ok: #0f766e;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN",
+        "Yu Gothic", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .app {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+    }
+
+    .sub {
+      margin: 0 0 20px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--accent);
+      border-radius: 16px;
+      background: #eff6ff;
+      padding: 28px;
+      text-align: center;
+      transition: 0.2s ease;
+      margin-bottom: 18px;
+    }
+
+    .dropzone.dragover {
+      background: #dbeafe;
+      transform: translateY(-1px);
+    }
+
+    .dropzone strong {
+      display: block;
+      font-size: 18px;
+      margin-bottom: 6px;
+    }
+
+    .dropzone .small {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button.ghost {
+      background: #374151;
+    }
+
+    button.ghost:hover:not(:disabled) {
+      background: #1f2937;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-left: 4px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      min-height: 520px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--line);
+      font-weight: 700;
+    }
+
+    .panel-body {
+      padding: 20px;
+      overflow: auto;
+      line-height: 1.75;
+      background: #fff;
+    }
+
+    .panel-body img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .panel-body table {
+      border-collapse: collapse;
+      max-width: 100%;
+    }
+
+    .panel-body p {
+      margin: 0 0 1em;
+    }
+
+    .hint {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .preview-underline {
+      display: inline-block;
+      border-bottom: 1.8px solid #111827;
+      min-width: 1em;
+      height: 1.05em;
+      vertical-align: -0.1em;
+    }
+
+    @media (max-width: 980px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>授業プリント 生徒用空欄版ジェネレーター</h1>
+    <p class="sub">
+      .docx をドロップすると、変換前・変換後を画像つきでプレビューし、生徒用の Word を出力します。
+    </p>
+
+    <div id="dropzone" class="dropzone">
+      <strong>Word（.docx）をここにドラッグ＆ドロップ</strong>
+      <div class="small">画像・図・レイアウトをできるだけ保持したまま、生徒用空欄版を作成します。</div>
+    </div>
+
+    <div class="toolbar">
+      <button id="downloadDocxBtn" disabled>Wordをダウンロード</button>
+      <button id="resetBtn" class="ghost" disabled>リセット</button>
+      <span id="status" class="status">ファイル未読込</span>
+    </div>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="panel-header">変換前</div>
+        <div id="beforePreview" class="panel-body"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">変換後</div>
+        <div id="afterPreview" class="panel-body"></div>
+      </section>
+    </div>
+
+    <p class="hint">
+      変換ルール：<br>
+      ・（①用語）→（①空欄）<br>
+      ・空欄長 = ceil(文字数 × 1.4) + 2<br>
+      ・「問い：」の横は1行分の下線<br>
+      ・「A.」の横と下は、文字数に応じた下線<br>
+      ・テキストボックスは原則中身を削除<br>
+      ・ただし点線らしきテキストボックスは残すように判定
+    </p>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById("dropzone");
+    const beforePreview = document.getElementById("beforePreview");
+    const afterPreview = document.getElementById("afterPreview");
+    const statusEl = document.getElementById("status");
+    const downloadDocxBtn = document.getElementById("downloadDocxBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    let originalFile = null;
+    let originalArrayBuffer = null;
+    let zip = null;
+    let preparedZip = null;
+    let outputBaseName = "生徒用";
+
+    function setStatus(message, ok = false) {
+      statusEl.textContent = message;
+      statusEl.style.color = ok ? "var(--ok)" : "var(--muted)";
+    }
+
+    function countChars(text) {
+      return Array.from(text || "").length;
+    }
+
+    function blankLengthFromWord(word) {
+      return Math.max(1, Math.ceil(countChars(word) * 1.4) + 2);
+    }
+
+    function makeBlank(word) {
+      return "　".repeat(blankLengthFromWord(word));
+    }
+
+    function buildOutputBaseName(fileName) {
+      const noExt = fileName.replace(/\.docx$/i, "");
+      if (/生徒用$/.test(noExt)) return noExt;
+
+      const m = noExt.match(/^(.*?\d+)[^\d]*$/);
+      if (m) return `${m[1]}生徒用`;
+
+      return `${noExt}-生徒用`;
+    }
+
+    function parseXml(xmlString) {
+      return new DOMParser().parseFromString(xmlString, "application/xml");
+    }
+
+    function serializeXml(xmlDoc) {
+      return new XMLSerializer().serializeToString(xmlDoc);
+    }
+
+    function getTextNodesInElement(element) {
+      return Array.from(element.getElementsByTagName("w:t"));
+    }
+
+    function isInside(node, tagName) {
+      let current = node.parentNode;
+      while (current) {
+        if (current.nodeName === tagName) return true;
+        current = current.parentNode;
+      }
+      return false;
+    }
+
+    function looksDashedTextbox(txbxContentNode) {
+      let current = txbxContentNode;
+      for (let i = 0; i < 6 && current; i++) {
+        const raw = new XMLSerializer().serializeToString(current).toLowerCase();
+        if (
+          raw.includes("dash") ||
+          raw.includes("dot") ||
+          raw.includes("sysdot") ||
+          raw.includes("lgdash") ||
+          raw.includes("dashstyle")
+        ) {
+          return true;
+        }
+        current = current.parentNode;
+      }
+      return false;
+    }
+
+    function clearTextboxContents(xmlDoc) {
+      const txbxs = Array.from(xmlDoc.getElementsByTagName("w:txbxContent"));
+      txbxs.forEach((txbx) => {
+        if (looksDashedTextbox(txbx)) return;
+
+        const textNodes = txbx.getElementsByTagName("w:t");
+        for (const t of textNodes) {
+          t.textContent = "";
+        }
+      });
+    }
+
+    function makePreviewUnderline(blankCount) {
+      const widthEm = Math.max(1, blankCount);
+      return `<span class="preview-underline" style="width:${widthEm}em;"></span>`;
+    }
+
+    function transformTextWithMetadata(text) {
+      let out = text || "";
+      const meta = {
+        hasToi: false,
+        aWordLength: null
+      };
+
+      out = out.replace(/（([①-㊿])([^）]+)）/g, (m, num, word) => {
+        return `（${num}${makeBlank(word)}）`;
+      });
+
+      out = out.replace(/問い：.*/g, () => {
+        meta.hasToi = true;
+        return "問い：";
+      });
+
+      out = out.replace(/A\.(.*)/g, (m, right) => {
+        const trimmed = (right || "").trim();
+        meta.aWordLength = blankLengthFromWord(trimmed || "　　");
+        return "A.";
+      });
+
+      return { text: out, meta };
+    }
+
+    function transformPreviewHtml(html) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+          const parentName = node.parentNode && node.parentNode.nodeName.toLowerCase();
+          if (["script", "style"].includes(parentName)) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+
+      const textNodes = [];
+      while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+      for (const node of textNodes) {
+        const original = node.nodeValue;
+        const { text, meta } = transformTextWithMetadata(original);
+
+        if (!meta.hasToi && meta.aWordLength == null) {
+          node.nodeValue = text;
+          continue;
+        }
+
+        const fragment = doc.createDocumentFragment();
+
+        if (meta.hasToi) {
+          const span = doc.createElement("span");
+          span.innerHTML = `問い：${makePreviewUnderline(22)}`;
+          fragment.appendChild(span);
+        } else if (meta.aWordLength != null) {
+          const span = doc.createElement("span");
+          span.innerHTML = `A.${makePreviewUnderline(meta.aWordLength)}`;
+          fragment.appendChild(span);
+        }
+
+        if (fragment.childNodes.length > 0) {
+          node.parentNode.replaceChild(fragment, node);
+        } else {
+          node.nodeValue = text;
+        }
+      }
+
+      return doc.body.innerHTML;
+    }
+
+    function makeUnderlineRunXml(fullWidthCount = 22) {
+      const spaces = "　".repeat(fullWidthCount);
+      return (
+        '<w:r>' +
+          '<w:rPr><w:u w:val="single"/></w:rPr>' +
+          `<w:t xml:space="preserve">${spaces}</w:t>` +
+        '</w:r>'
+      );
+    }
+
+    function makePlainRunXml(text) {
+      const escaped = text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      return `<w:r><w:t xml:space="preserve">${escaped}</w:t></w:r>`;
+    }
+
+    function replaceParagraphWithCustomRuns(p, replacementRunsXml) {
+      const runNodes = Array.from(p.childNodes).filter((n) => n.nodeName === "w:r");
+      if (!runNodes.length) return false;
+
+      const firstRunNode = runNodes[0];
+      const wrapperDoc = parseXml(
+        `<root xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${replacementRunsXml}</root>`
+      );
+      const newRuns = Array.from(wrapperDoc.documentElement.childNodes);
+
+      newRuns.forEach((newRun) => {
+        p.insertBefore(p.ownerDocument.importNode(newRun, true), firstRunNode);
+      });
+
+      runNodes.forEach((run) => p.removeChild(run));
+      return true;
+    }
+
+    function transformParagraphRunsToXml(p, transformedText, originalMergedText, meta) {
+      const textNodes = getTextNodesInElement(p).filter((n) => !isInside(n, "w:txbxContent"));
+      if (!textNodes.length) return false;
+
+      if (meta.hasToi) {
+        const replacementXml =
+          makePlainRunXml("問い：") +
+          makeUnderlineRunXml(22);
+        return replaceParagraphWithCustomRuns(p, replacementXml);
+      }
+
+      if (meta.aWordLength != null) {
+        const replacementXml =
+          makePlainRunXml("A.") +
+          makeUnderlineRunXml(meta.aWordLength);
+        return replaceParagraphWithCustomRuns(p, replacementXml);
+      }
+
+      textNodes[0].textContent = transformedText;
+      for (let i = 1; i < textNodes.length; i++) {
+        textNodes[i].textContent = "";
+      }
+      return true;
+    }
+
+    function transformXmlDocument(xmlDoc) {
+      clearTextboxContents(xmlDoc);
+
+      const paragraphs = Array.from(xmlDoc.getElementsByTagName("w:p"));
+
+      paragraphs.forEach((p) => {
+        if (isInside(p, "w:txbxContent")) return;
+
+        const textNodes = getTextNodesInElement(p).filter((n) => !isInside(n, "w:txbxContent"));
+        if (!textNodes.length) return;
+
+        const merged = textNodes.map((n) => n.textContent || "").join("");
+        if (!merged) return;
+
+        const { text: transformed, meta } = transformTextWithMetadata(merged);
+
+        if (transformed !== merged || meta.hasToi || meta.aWordLength != null) {
+          transformParagraphRunsToXml(p, transformed, merged, meta);
+        }
+      });
+
+      return xmlDoc;
+    }
+
+    async function transformMainXmlInZip(sourceZip) {
+      const blob = await sourceZip.generateAsync({ type: "blob" });
+      const buf = await blob.arrayBuffer();
+      const cloned = await JSZip.loadAsync(buf);
+
+      const targetXmlFiles = [
+        "word/document.xml",
+        ...Object.keys(cloned.files).filter((name) => /^word\/header\d+\.xml$/i.test(name)),
+        ...Object.keys(cloned.files).filter((name) => /^word\/footer\d+\.xml$/i.test(name))
+      ];
+
+      for (const path of targetXmlFiles) {
+        const file = cloned.file(path);
+        if (!file) continue;
+        const xmlString = await file.async("string");
+        const xmlDoc = parseXml(xmlString);
+        const transformedDoc = transformXmlDocument(xmlDoc);
+        cloned.file(path, serializeXml(transformedDoc));
+      }
+
+      return cloned;
+    }
+
+    async function convertDocxToHtml(arrayBuffer) {
+      return mammoth.convertToHtml(
+        { arrayBuffer },
+        {
+          convertImage: mammoth.images.inline(async function (element) {
+            return element.read("base64").then(function (imageBuffer) {
+              return {
+                src: "data:" + element.contentType + ";base64," + imageBuffer
+              };
+            });
+          })
+        }
+      );
+    }
+
+    async function prepare(file) {
+      try {
+        originalFile = file;
+        originalArrayBuffer = await file.arrayBuffer();
+        zip = await JSZip.loadAsync(originalArrayBuffer);
+        outputBaseName = buildOutputBaseName(file.name);
+
+        const before = await convertDocxToHtml(originalArrayBuffer);
+        beforePreview.innerHTML = before.value || "";
+
+        const previewAfterHtml = transformPreviewHtml(before.value || "");
+        afterPreview.innerHTML = previewAfterHtml;
+
+        preparedZip = await transformMainXmlInZip(zip);
+
+        downloadDocxBtn.disabled = false;
+        resetBtn.disabled = false;
+        setStatus(`読込完了：${file.name}`, true);
+      } catch (err) {
+        console.error(err);
+        setStatus("読み込みまたは変換に失敗しました");
+        alert("変換中にエラーが発生しました。別の .docx で試すか、ファイル構造を確認してください。");
+      }
+    }
+
+    function resetApp() {
+      originalFile = null;
+      originalArrayBuffer = null;
+      zip = null;
+      preparedZip = null;
+      outputBaseName = "生徒用";
+      beforePreview.innerHTML = "";
+      afterPreview.innerHTML = "";
+      downloadDocxBtn.disabled = true;
+      resetBtn.disabled = true;
+      setStatus("ファイル未読込");
+    }
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("dragover");
+    });
+
+    dropzone.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      if (!/\.docx$/i.test(file.name)) {
+        alert(".docx ファイルを入れてください。");
+        return;
+      }
+
+      setStatus("変換中...");
+      await prepare(file);
+    });
+
+    downloadDocxBtn.addEventListener("click", async () => {
+      if (!preparedZip) return;
+      try {
+        setStatus("Wordを書き出し中...");
+        const blob = await preparedZip.generateAsync({ type: "blob" });
+        saveAs(blob, `${outputBaseName}.docx`);
+        setStatus(`Wordを書き出しました：${outputBaseName}.docx`, true);
+      } catch (err) {
+        console.error(err);
+        setStatus("Wordの書き出しに失敗しました");
+        alert("Wordのダウンロードに失敗しました。");
+      }
+    });
+
+    resetBtn.addEventListener("click", resetApp);
+
+    resetApp();
+  </script>
+</body>
+</html>
